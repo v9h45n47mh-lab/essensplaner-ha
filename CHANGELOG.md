@@ -1,3 +1,9 @@
+## 1.7.1 – 2026-11-30
+
+- Die eigene Essensbeteiligung für heute ist nur vor 09:00 Uhr änderbar; danach bleibt der gespeicherte Stand sichtbar. Künftige Tage bleiben verfügbar.
+- Home-Assistant-Zeitzone in Oberfläche und Backend, automatische Sperre ohne Neuladen sowie Prüfung der Frist nach Wartezeiten beim Speichern.
+- Bestehende Kalender-, Katalog- und Rollenrechte sowie HA UI Kit 1.18.0 bleiben erhalten.
+
 ## 1.7.0 – 2026-11-30
 
 - Eigene Essensbeteiligung per Bestecksymbol für jeden Anwender mit Zugriff auf den Essensplan. Initial essen alle mit; verständliche Anzeige der abgemeldeten Personen.

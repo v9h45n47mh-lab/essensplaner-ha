@@ -147,8 +147,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async with plan_lock:
             if not await can_manage(call, 'view'):
                 raise HomeAssistantError("Der Essensplan ist für deine Rolle nicht freigegeben.")
-            if call.data['date'] < dt_util.now().date():
+            now = dt_util.now()
+            if call.data['date'] < now.date():
                 raise HomeAssistantError("Vergangene Kalendereinträge sind schreibgeschützt.")
+            if call.data['date'] == now.date() and now.hour >= 9:
+                raise HomeAssistantError("Die Essensbeteiligung für heute kann nur vor 09:00 Uhr geändert werden (Home-Assistant-Zeitzone).")
             target = call.data['date'].isoformat()
             current = data.get('attendance', {}).get(target, {})
             updated = dict(current)

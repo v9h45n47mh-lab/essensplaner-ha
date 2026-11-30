@@ -13,7 +13,7 @@ function observeFamilyAccess(host, application, changed) {
 function releaseFamilyAccess(host){host._familyAccessUnsub?.();host._familyAccessUnsub=null;host._familyAccessWatching=false;host._familyAccessEpoch=(host._familyAccessEpoch||0)+1;}
 
 
-const ESSENSPLANER_VERSION = '1.7.0';
+const ESSENSPLANER_VERSION = '1.7.1';
 
 class EssensplanerCard extends HTMLElement {
   setConfig(config) {
@@ -49,8 +49,16 @@ class EssensplanerCard extends HTMLElement {
   }
   scheduleDayRefresh() {
     clearTimeout(this._dayTimer);
-    const now = new Date(), next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    this._dayTimer = setTimeout(() => { if (this.isConnected) { this.render(); this.scheduleDayRefresh(); } }, next - now + 50);
+    const now = new Date(), before = this.plannerNow(now);
+    // Recheck at minute boundaries; render only at 09:00 or a local day change.
+    // This also handles daylight-saving changes without assuming 24-hour days.
+    this._dayTimer = setTimeout(() => {
+      if (this.isConnected) {
+        const after = this.plannerNow();
+        if (before.date !== after.date || (before.hour < 9) !== (after.hour < 9)) this.render();
+        this.scheduleDayRefresh();
+      }
+    }, 60000 - now.getTime() % 60000 + 50);
   }
 
   set hass(hass) {
@@ -89,7 +97,20 @@ class EssensplanerCard extends HTMLElement {
     return 'meal-' + Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
   }
   dateKey(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
-  isPastDate(date) { return Boolean(date && date < this.dateKey(new Date())); }
+  plannerNow(now = new Date()) {
+    const zone = this._hass?.config?.time_zone;
+    if (!this._plannerClock || this._plannerClockZone !== zone) {
+      this._plannerClockZone = zone;
+      this._plannerClock = new Intl.DateTimeFormat('en-CA', {timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'});
+    }
+    const parts = Object.fromEntries(this._plannerClock.formatToParts(now).map(part => [part.type, part.value]));
+    return {date:`${parts.year}-${parts.month}-${parts.day}`,hour:Number(parts.hour)};
+  }
+  isPastDate(date) { return Boolean(date && date < this.plannerNow().date); }
+  canChangeAttendance(date) {
+    const now = this.plannerNow();
+    return Boolean(date && (date > now.date || (date === now.date && now.hour < 9)));
+  }
   entryFor(date) {
     const attributes = this.getState()?.attributes || {};
     return attributes.entries ? attributes.entries[date] || null : (attributes.days || []).find((day) => day.date === date)?.entry || null;
@@ -114,12 +135,12 @@ class EssensplanerCard extends HTMLElement {
     return `${names.slice(0, -1).join(', ')} und ${names.at(-1)} essen nicht mit`;
   }
   attendanceButton(date) {
-    if (!this.can('view') || !this._hass?.user?.id || this.isPastDate(date)) return '';
+    if (!this.can('view') || !this._hass?.user?.id || !this.canChangeAttendance(date)) return '';
     const absent = Object.hasOwn(this.nonEaters(date), this._hass.user.id);
     return iconButton({icon:absent?'meal':'meal-off',label:absent?'Ich esse wieder mit':'Ich esse nicht mit',action:'set-attendance',data:{date},pressed:absent,disabled:this._attendancePending?.has(date)});
   }
   async setAttendance(date) {
-    if (!this.can('view') || !this._hass?.user?.id || this.isPastDate(date) || this._attendancePending?.has(date)) return;
+    if (!this.can('view') || !this._hass?.user?.id || !this.canChangeAttendance(date) || this._attendancePending?.has(date)) return;
     const user = this._hass.user, attending = Object.hasOwn(this.nonEaters(date), user.id);
     this._attendancePending.add(date); this.render();
     try {
@@ -133,7 +154,7 @@ class EssensplanerCard extends HTMLElement {
   }
   upcomingDays() {
     if (!this.getState()) return [];
-    const today = this.dateKey(new Date());
+    const today = this.plannerNow().date;
     return Array.from({ length: 10 }, (_, offset) => {
       const day = new Date(`${today}T12:00:00`);
       day.setDate(day.getDate() + offset);
@@ -142,7 +163,7 @@ class EssensplanerCard extends HTMLElement {
     });
   }
   pastDays() {
-    const attributes = this.getState()?.attributes || {}, today = this.dateKey(new Date());
+    const attributes = this.getState()?.attributes || {}, today = this.plannerNow().date;
     const entries = attributes.entries || Object.fromEntries((attributes.days || []).map(day => [day.date, day.entry]));
     return Object.entries(entries).filter(([date, entry]) => date < today && entry?.title)
       .sort(([a], [b]) => b.localeCompare(a)).map(([date, entry]) => ({date, entry}));
@@ -165,7 +186,7 @@ class EssensplanerCard extends HTMLElement {
     let calendar;
     for (const day of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
       if (rows.has(day.date)) continue;
-      template.innerHTML = weekCalendar({id,start:day.date,entries,readOnly,today:this.dateKey(new Date()),emptyLabel:'Essen einplanen'});
+      template.innerHTML = weekCalendar({id,start:day.date,entries,readOnly,today:this.plannerNow().date,emptyLabel:'Essen einplanen'});
       calendar ||= template.content.firstElementChild.cloneNode(false);
       for (const element of template.content.firstElementChild.children) {
         if (readOnly) {

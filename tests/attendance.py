@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace as NS
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,10 +36,11 @@ async def main():
     spec=importlib.util.spec_from_file_location('attendance_access',ROOT/'custom_components/essensplaner/family_access.py')
     access=importlib.util.module_from_spec(spec);spec.loader.exec_module(access)
     lock=asyncio.Lock()
+    clock=NS(value=datetime(2026,11,30,8,30,tzinfo=ZoneInfo('Europe/Berlin')))
     ns={'hass':hass,'entry':NS(options={},entry_id='test'),'data':data,'update':update,'plan_lock':lock,
         'HomeAssistantError':Rejected,'allows':access.allows,'DOMAIN':'essensplaner','POLICY_CONTROL':'control',
         'er':NS(async_get=lambda _:NS(async_get_entity_id=lambda *args:'sensor.family_meals')),
-        'dt_util':NS(now=lambda:datetime(2026,11,30,12)), 'datetime':datetime,'urlparse':urlparse}
+        'dt_util':NS(now=lambda:clock.value), 'datetime':datetime,'urlparse':urlparse}
     exec(compile(ast.Module(body=nodes,type_ignores=[]),'<actual attendance handlers>','exec'),ns)
     def call(user,day='2026-11-30',attending=False,**extra):
         return NS(context=NS(user_id=user),data={'entity_id':['sensor.family_meals'],'date':date.fromisoformat(day),'attending':attending,**extra})
@@ -106,5 +108,35 @@ async def main():
     ns['data']['attendance']['2026-12-01']['Vera']='Vera';sensor_ns['_refresh'](entity)
     assert 'Vera' not in previous['attendance']['2026-12-01'] and 'Vera' in entity._attr_extra_state_attributes['attendance']['2026-12-01']
     print('PASS independent sensor snapshots for immediate live updates')
+    grants['Paul']={'view':True}
+    clock.value=datetime(2026,11,30,8,59,59,999999,tzinfo=ZoneInfo('Europe/Berlin'))
+    await ns['set_attendance'](call('Paul'))
+    clock.value=clock.value.replace(hour=9,minute=0,second=0,microsecond=0)
+    for uid in users:
+        await denied(call(uid));await denied(call(uid,attending=True))
+    # Calendar planning has no attendance deadline; future attendance stays editable.
+    planned.data={'date':date(2026,11,30),'entity_id':['sensor.family_meals'],'text':'Nach der Teilnahmefrist'}
+    await ns['plan_day'](planned);assert ns['data']['days']['2026-11-30']['title']=='Nach der Teilnahmefrist'
+    await ns['set_attendance'](call('Paul','2026-12-01',True))
+    await ns['set_attendance'](call('Paul','2026-12-01'))
+    # The cutoff is checked when the storage lock is acquired, not when queued.
+    clock.value=clock.value.replace(hour=8,minute=59,second=59)
+    before=deepcopy(ns['data']);count=len(saved)
+    await lock.acquire();queued=asyncio.create_task(ns['set_attendance'](call('Paul',attending=True)));await asyncio.sleep(0)
+    clock.value=clock.value.replace(hour=9,minute=0,second=0);lock.release()
+    try:await queued
+    except Rejected as error:assert '09:00' in str(error)
+    else:raise AssertionError('Queued update bypassed the 09:00 deadline')
+    assert ns['data']==before and len(saved)==count
+    for day in [date(2027,3,28),date(2027,10,31)]:
+        clock.value=datetime.combine(day,datetime.min.time(),tzinfo=ZoneInfo('Europe/Berlin')).replace(hour=8,minute=59,second=59)
+        await ns['set_attendance'](call('Paul',day.isoformat()))
+        clock.value=clock.value.replace(hour=9,minute=0,second=0)
+        await denied(call('Paul',day.isoformat(),True))
+        await ns['set_attendance'](call('Paul',(day+timedelta(days=1)).isoformat()))
+    clock.value=datetime.fromisoformat('2026-11-30T23:30:00+00:00').astimezone(ZoneInfo('Europe/Berlin'))
+    await denied(call('Paul','2026-11-30'))
+    await ns['set_attendance'](call('Paul','2026-12-01',True))
+    print('PASS 08:59:59/09:00 deadline, both states, queued calls, future days, unchanged planning rights, HA local date and DST')
 
 asyncio.run(main())

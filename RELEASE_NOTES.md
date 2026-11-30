@@ -1,9 +1,7 @@
-An jedem heutigen und zukünftigen Tag kann jeder angemeldete Anwender mit Zugriff auf den Essensplan über das Bestecksymbol die eigene Teilnahme abmelden und mit einem zweiten Klick wieder zusagen. Dafür sind keine Planungs- oder Katalogrechte erforderlich.
+Die eigene Essensbeteiligung für heute kann bis 08:59:59 Uhr geändert werden. Ab 09:00 Uhr verschwindet das Bestecksymbol für den heutigen Tag; An- und Abmeldung sind dann gesperrt. Die gespeicherte Anzeige „Alle essen mit“ beziehungsweise die abgemeldeten Personen bleibt stehen.
 
-Initial essen alle mit. Unter dem Essen stehen „Alle essen mit“ oder die abgemeldeten Personen, beispielsweise „Manuel isst nicht mit“, „Manuel und Paul essen nicht mit“ oder „Manuel, Vera und Maximilian essen nicht mit“. Änderungen erscheinen direkt bei den anderen Anwendern.
+Für zukünftige Tage bleibt die eigene Teilnahme jederzeit änderbar. Maßgeblich ist die in Home Assistant eingestellte Zeitzone, auch bei einem Handy in einer anderen Zeitzone. Eine geöffnete App sperrt die heutige Teilnahme automatisch ohne Neuladen. Auch direkte Dienstaufrufe und vor 09:00 Uhr gestartete, aber erst danach verarbeitete Änderungen beachten die Frist.
 
-Abmeldungen werden je Konto und Datum gespeichert, auch an noch ungeplanten Tagen. Ein Gerichtwechsel oder das Löschen eines Gerichts setzt die Teilnahme nicht zurück. Jeder ändert ausschließlich die eigene Teilnahme; die Historie bleibt schreibgeschützt.
+Essensplanung, Gerichte, Rollenrechte und die gemeinsame Oberfläche aus HA UI Kit 1.18.0 bleiben erhalten. Standardmäßig essen alle mit.
 
-Die neuen Bestecksymbole stammen aus dem gemeinsamen HA UI Kit 1.18.0. Die unveränderte lokale Version mit gemeinsamen Komponenten, Farben und Abständen ist im Update enthalten.
-
-Nach Installation Home Assistant neu starten und App/Dashboard neu laden.
+Nach dem Update Home Assistant neu starten und App/Dashboard neu laden.

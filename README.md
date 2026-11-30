@@ -19,13 +19,19 @@ In einem normalen Lovelace-Dashboard: **Dashboard bearbeiten → Karte hinzufüg
 type: custom:essensplaner-card
 ```
 
-Wenn Lovelace-Ressourcen in `configuration.yaml` im YAML-Modus verwaltet werden, muss zusätzlich `/essensplaner/essensplaner-card.js?v=1.7.0` als JavaScript-Modul eingetragen werden.
+Wenn Lovelace-Ressourcen in `configuration.yaml` im YAML-Modus verwaltet werden, muss zusätzlich `/essensplaner/essensplaner-card.js?v=1.7.1` als JavaScript-Modul eingetragen werden.
 
 ## Access Control
 
 Den Wochenplan-Sensor (standardmäßig `sensor.essensplaner_wochenplan`) für die Benutzer zum **Lesen und Bedienen** freigeben, direkt oder über sein Label. Seit Version 1.1.1 nennen alle Aktionen der Karte diesen Sensor als Ziel. Eine Freigabe der Service-Domain `essensplaner` ist damit für die Karte nicht erforderlich. Die Integration prüft, dass das Ziel tatsächlich ihr eigener Wochenplan-Sensor ist. Bestehende Einträge und Gerichte dürfen nur die konfigurierten Verwalter oder HA-Administratoren ändern. Eigene heutige und zukünftige Kalendereinträge darf zusätzlich ihr Eintragender löschen. Vergangene Tage sind für alle Benutzer schreibgeschützt.
 
 Nach einem Update Home Assistant neu starten und die App beziehungsweise das Dashboard neu laden. Die automatisch registrierte Karten-Ressource erhält eine neue Versionsadresse.
+
+## Änderungen in 1.7.1
+
+Für heute lässt sich die eigene Teilnahme nur **vor 09:00 Uhr** ändern. Ab 09:00 Uhr sind An- und Abmeldung gesperrt; der gespeicherte Stand unter dem Essen bleibt sichtbar. Für zukünftige Tage bleibt die Teilnahme änderbar. Maßgeblich ist die Home-Assistant-Zeitzone, auch auf Geräten in einer anderen Zeitzone. Die Oberfläche aktualisiert die Sperre und den Tageswechsel automatisch; das Backend erzwingt die Frist auch bei direkten oder wartenden Aufrufen. Die Essensplanung selbst und die bestehenden Rollenrechte bleiben erhalten.
+
+Nach dem Update Home Assistant neu starten und App/Dashboard neu laden.
 
 ## Änderungen in 1.7.0
 

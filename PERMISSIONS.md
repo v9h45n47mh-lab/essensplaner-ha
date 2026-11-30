@@ -12,3 +12,5 @@ Zum Entziehen eines Rechts alle zugewiesenen Rollen einschließlich übernommene
 ## Eigene Essensbeteiligung ab 1.7.0
 
 Jeder Anwender mit `view` und Bedienzugriff auf den Wochenplan-Sensor darf die eigene Teilnahme für heute und zukünftige Tage ändern. Dafür werden weder `plan` noch Katalog- oder Verwaltungsrechte vergeben oder benötigt. Die Benutzer-ID kommt ausschließlich aus dem authentifizierten Aufrufkontext; der Dienst nimmt keine fremde Benutzer-ID entgegen. Ein Konto ohne Essensplan-Zugriff, deaktivierte Konten sowie anonyme/systemeigene Aufrufe werden abgewiesen. Vergangene Tage bleiben schreibgeschützt.
+
+Seit 1.7.1 ist die heutige Teilnahme ab 09:00 Uhr in der Home-Assistant-Zeitzone für alle Konten schreibgeschützt, einschließlich Verwaltungs- und HA-Administratorkonten. Die Prüfung erfolgt im Backend unter der Speichersperre. Zukünftige Teilnahme sowie das Planen und Verwalten von Gerichten behalten die bisherigen Rechte.

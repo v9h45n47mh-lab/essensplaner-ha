@@ -18,7 +18,7 @@ set_attendance:
       - integration: essensplaner
         domain: sensor
   name: Eigene Essensbeteiligung setzen
-  description: Meldet das angemeldete Konto für einen Tag ab oder wieder an. Ohne Abmeldung essen alle mit.
+  description: Meldet das angemeldete Konto für einen Tag ab oder wieder an. Für heute nur vor 09:00 Uhr in der Home-Assistant-Zeitzone; zukünftige Tage bleiben änderbar. Ohne Abmeldung essen alle mit.
   fields:
     date:
       name: Datum

@@ -1,2 +1,2 @@
 // Compatibility entry for existing Lovelace YAML resources.
-import './essensplaner/essensplaner-card.js?v=1.6.0';
+import './essensplaner/essensplaner-card.js?v=1.7.1';
