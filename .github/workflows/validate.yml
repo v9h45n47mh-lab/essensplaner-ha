@@ -11,6 +11,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tests/permissions.py
+      - run: python tests/attendance.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

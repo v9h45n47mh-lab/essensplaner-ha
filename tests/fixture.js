@@ -1,11 +1,12 @@
 import '../custom_components/essensplaner/www/essensplaner-card.js';
-import {compareKitStyles} from './style-reference.js?v=1.6.0';
+import {compareKitStyles} from './style-reference.js?v=1.18.0';
 const people=['Vera','Manuel','Maximilian','Paul'];
 const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const today=new Date();today.setHours(12,0,0,0);
 const date=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return key(d)};
 let meals=Array.from({length:10},(_,i)=>({id:'rice-'+i,name:['Gemüsereis mit knackigem Gemüse','Reispfanne mit Feta','Curry mit Reis','Reisauflauf mit Tomaten','Gebratener Reis','Reis mit Pilzen','Reissalat mit Kräutern','Bunter Reis mit einem besonders langen Gerichtsnamen für die mobile Darstellung','Reis mit Bohnen','Risotto aus Reis'][i],meat:false,eaters:[...people]}));
 meals.push({id:'meat',name:'Hähnchen mit Kartoffeln',meat:true,eaters:people.filter(p=>p!=='Maximilian')});
+let attendance={};
 let entries={
  [date(-1)]:{title:'Gemüsesuppe von gestern',planned_by:'Vera',planned_by_user_id:'Vera',link:'https://example.org/suppe'},
  [date(-35)]:{title:'Gericht aus dem Vormonat',planned_by:'Paul',planned_by_user_id:'Paul'},
@@ -20,17 +21,19 @@ window.addEventListener('resize',scheduleStyleCheck);
 new MutationObserver(scheduleStyleCheck).observe(document.documentElement,{attributes:true});
 function publish(){
  const actor=document.querySelector('#actor').value;
- const state={entity_id:'sensor.essensplaner_wochenplan',attributes:{integration_version:'1.6.1',week_start:date(0),week_end:date(6),days:Array.from({length:7},(_,i)=>({date:date(i),entry:entries[date(i)]||null})),entries:structuredClone(entries),meals:structuredClone(meals)}};
- card.hass={user:{id:actor,name:actor,is_admin:false},states:{[state.entity_id]:state},callWS:async msg=>({permissions:{view:true,plan:true,edit_others:['Manuel','Vera'].includes(actor),delete_others:['Manuel','Vera'].includes(actor),manage_catalog:['Manuel','Vera'].includes(actor)}}),callService:async(domain,service,data)=>{
+ const state={entity_id:'sensor.essensplaner_wochenplan',attributes:{integration_version:'1.7.0',week_start:date(0),week_end:date(6),days:Array.from({length:7},(_,i)=>({date:date(i),entry:entries[date(i)]||null})),attendance:structuredClone(attendance),entries:structuredClone(entries),meals:structuredClone(meals)}};
+ card.hass={user:{id:actor,name:actor,is_admin:false},states:{[state.entity_id]:state},callWS:async msg=>({permissions:{view:true,plan:actor!=='Gast',edit_others:['Manuel','Vera'].includes(actor),delete_others:['Manuel','Vera'].includes(actor),manage_catalog:['Manuel','Vera'].includes(actor)}}),callService:async(domain,service,data)=>{
   await new Promise(resolve=>setTimeout(resolve,120));
   if(failNext){failNext=false;throw new Error('Test: Speichern abgelehnt');}
   if(data.entity_id!==state.entity_id)throw new Error('Falsches Sensor-Ziel');
   const manager=['Manuel','Vera'].includes(actor);
   if(service==='plan_day'){
+   if(actor==='Gast')throw new Error('Keine Planungsberechtigung');
    const old=entries[data.date];
    if(data.clear){if(old&&!manager&&old.planned_by_user_id!==actor)throw new Error('Fremder Eintrag');delete entries[data.date];}
    else{if(old&&!manager)throw new Error('Bestehender Eintrag');const meal=meals.find(m=>m.id===data.meal_id);entries[data.date]={title:meal?.name||data.text,meal_id:data.meal_id||null,link:data.link||'',planned_by:actor,planned_by_user_id:actor,planned_at:new Date().toISOString()};}
   }
+  if(service==='set_attendance'){const day={...(attendance[data.date]||{})};if(data.attending)delete day[actor];else day[actor]=actor;if(Object.keys(day).length)attendance[data.date]=day;else delete attendance[data.date];}
   if(service==='save_meal'){if(!manager)throw new Error('Keine Gerichteverwaltung');const meal={id:data.id||crypto.randomUUID(),name:data.name,meat:data.meat,eaters:data.eaters};const index=meals.findIndex(m=>m.id===meal.id);if(index<0)meals.push(meal);else meals[index]=meal;}
   if(service==='delete_meal'){if(!manager)throw new Error('Keine Gerichteverwaltung');meals=meals.filter(m=>m.id!==data.id);}
   document.querySelector('#calls').textContent=JSON.stringify({domain,service,data},null,2);publish();

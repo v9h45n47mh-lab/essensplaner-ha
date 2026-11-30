@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{
    await iframe.getByRole('button',{name:'Layout prüfen',exact:true}).click();
    assert(!((await iframe.locator('#checks').textContent()).includes('FAIL')));
    await contentFrame.waitForFunction(()=>document.querySelector('#style-checks').textContent.startsWith('PASS'));
-   assert((await iframe.locator('#style-checks').textContent()).includes('UI Kit 1.6.0'));
+   assert((await iframe.locator('#style-checks').textContent()).includes('UI Kit 1.18.0'));
    await page.screenshot({path:path.join(root,`test-results/settings-${width}-light.png`)});
   }
   await card.getByRole('button',{name:'Gericht bearbeiten',exact:true}).first().click();
@@ -70,6 +70,49 @@ const server=http.createServer((req,res)=>{
   }
   await card.getByRole('button',{name:'Einplanen',exact:true}).click();await card.locator('dialog').waitFor({state:'detached'});
   assert.equal(JSON.parse(await iframe.locator('#calls').textContent()).service,'plan_day');
+
+  await iframe.getByLabel('Testkonto').selectOption('Manuel');
+  const today=await card.locator('[data-ui-calendar-day]').first().getAttribute('data-ui-calendar-day');
+  const todayRow=()=>card.locator(`[data-ui-calendar-day="${today}"]`);
+  const originalTitle=await todayRow().locator('.row-text strong').textContent();
+  assert((await todayRow().textContent()).includes('Alle essen mit'));
+  for(const [actor,expected] of [['Manuel','Manuel isst nicht mit'],['Paul','Manuel und Paul essen nicht mit'],['Vera','Manuel, Vera und Paul essen nicht mit'],['Maximilian','Manuel, Vera, Maximilian und Paul essen nicht mit']]){
+    await iframe.getByLabel('Testkonto').selectOption(actor);
+    await todayRow().getByRole('button',{name:'Ich esse nicht mit',exact:true}).click();
+    await todayRow().getByText(expected,{exact:true}).waitFor();
+    assert.equal(await todayRow().getByRole('button',{name:'Ich esse wieder mit',exact:true}).getAttribute('aria-pressed'),'true');
+  }
+  await iframe.getByLabel('Testkonto').selectOption('Paul');await todayRow().getByRole('button',{name:'Ich esse wieder mit',exact:true}).click();
+  await todayRow().getByText('Manuel, Vera und Maximilian essen nicht mit',{exact:true}).waitFor();
+  assert.equal(await todayRow().locator('.row-text strong').textContent(),originalTitle);
+  for(const actor of ['Manuel','Vera','Maximilian']){
+    await iframe.getByLabel('Testkonto').selectOption(actor);await todayRow().getByRole('button',{name:'Ich esse wieder mit',exact:true}).click();
+    await todayRow().getByRole('button',{name:'Ich esse nicht mit',exact:true}).waitFor();
+  }
+  await todayRow().getByText('Alle essen mit',{exact:true}).waitFor();
+  await iframe.getByLabel('Testkonto').selectOption('Gast');
+  const unplanned=card.locator('.calendar-row.empty').first();
+  assert.equal(await unplanned.getByRole('button',{name:'Essen einplanen',exact:true}).count(),0);
+  await unplanned.getByRole('button',{name:'Ich esse nicht mit',exact:true}).click();
+  await unplanned.getByText('Gast isst nicht mit',{exact:true}).waitFor();
+  assert.equal(JSON.parse(await iframe.locator('#calls').textContent()).service,'set_attendance');
+  await iframe.getByLabel('Testkonto').selectOption('Paul');
+  await iframe.getByRole('button',{name:'Nächsten Aufruf ablehnen',exact:true}).click();await todayRow().getByRole('button',{name:'Ich esse nicht mit',exact:true}).click();
+  await card.getByText('Test: Speichern abgelehnt',{exact:true}).waitFor();await todayRow().getByText('Alle essen mit',{exact:true}).waitFor();
+  await iframe.getByLabel('Testkonto').selectOption('Manuel');
+  await todayRow().getByRole('button',{name:'Ich esse nicht mit',exact:true}).click();await todayRow().getByText('Manuel isst nicht mit',{exact:true}).waitFor();
+  for(const width of [1100,430,390,375])for(const dark of [false,true]){
+    await page.getByLabel('Ansicht').selectOption(String(width));
+    const contentFrame=page.frames().find(f=>new URL(f.url()).pathname.endsWith('/tests/frame.html'));
+    await contentFrame.waitForFunction(value=>innerWidth===value,width);
+    const currentDark=(await iframe.getByRole('button',{name:'Helles Theme',exact:true}).count())>0;
+    if(currentDark!==dark)await iframe.getByRole('button',{name:dark?'Dunkles Theme':'Helles Theme',exact:true}).click();
+    await iframe.getByRole('button',{name:'Layout prüfen',exact:true}).click();assert(!(await iframe.locator('#checks').textContent()).includes('FAIL'));
+    await contentFrame.waitForFunction(()=>document.querySelector('#style-checks').textContent.startsWith('PASS'));
+    assert((await iframe.locator('#style-checks').textContent()).includes('UI Kit 1.18.0'));
+    await page.screenshot({path:path.join(root,`test-results/attendance-${width}-${dark?'dark':'light'}.png`)});
+  }
+  console.log('PASS attendance: each account, exact grammar, rejoining, view-only users, empty days, errors, live updates and UI Kit across eight variants');
   assert.deepEqual(errors,[]);console.log('PASS ten days, collapsible monthly history, desktop/mobile, themes, dialogs, saved-meal search and settings visibility');
  }finally{await browser?.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});

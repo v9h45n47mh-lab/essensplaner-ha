@@ -1,3 +1,9 @@
+## 1.7.0 – 2026-11-30
+
+- Eigene Essensbeteiligung per Bestecksymbol für jeden Anwender mit Zugriff auf den Essensplan. Initial essen alle mit; verständliche Anzeige der abgemeldeten Personen.
+- Persistente Abmeldungen pro Konto/Datum, sichere Selbstzuordnung, direkte Aktualisierung und Rücknahme, auch ohne Planungsrecht oder bereits geplantes Gericht.
+- Gemeinsame Symbole und Komponenten aus HA UI Kit 1.18.0. Bestehende Rollenrechte und schreibgeschützte Historie erhalten.
+
 # Änderungen
 
 ## 1.6.1

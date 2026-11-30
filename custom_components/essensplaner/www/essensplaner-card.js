@@ -1,4 +1,4 @@
-import {UI_CSS, UI_VERSION, navigation, section, row, button, iconButton, toggle, filterButton, field, selectField, dialog, notice, versionInfo, bindUI, escapeHtml, combobox, weekCalendar, confirmDialog, downloadJSON, bindGestures} from './family-ui/1.6.0/family-ui.js';
+import {UI_CSS, UI_VERSION, navigation, section, row, button, iconButton, toggle, filterButton, field, selectField, dialog, notice, versionInfo, bindUI, escapeHtml, combobox, weekCalendar, confirmDialog, downloadJSON, bindGestures} from './family-ui/1.18.0/family-ui.js';
 function observeFamilyAccess(host, application, changed) {
   const hass=host._hass,uid=hass?.user?.id;
   if(!uid||typeof hass.callWS!=='function')return;
@@ -13,7 +13,7 @@ function observeFamilyAccess(host, application, changed) {
 function releaseFamilyAccess(host){host._familyAccessUnsub?.();host._familyAccessUnsub=null;host._familyAccessWatching=false;host._familyAccessEpoch=(host._familyAccessEpoch||0)+1;}
 
 
-const ESSENSPLANER_VERSION = '1.6.1';
+const ESSENSPLANER_VERSION = '1.7.0';
 
 class EssensplanerCard extends HTMLElement {
   setConfig(config) {
@@ -28,6 +28,8 @@ class EssensplanerCard extends HTMLElement {
     this._shownSuggestionIds = [];
     this._suggestion = null;
     this._pendingMeal = null;
+    this._attendancePending = new Set();
+    this._attendanceOverrides = new Map();
     this.ensureUI();
     this.render();
   }
@@ -53,6 +55,9 @@ class EssensplanerCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    for (const [date, value] of this._attendanceOverrides || []) {
+      if (value.userId !== hass.user?.id || Object.hasOwn(this.getState()?.attributes.attendance?.[date] || {}, value.userId) === !value.attending) this._attendanceOverrides.delete(date);
+    }
     observeFamilyAccess(this,"essensplaner",()=>this.render());
     if (!this.isManager() && this._view === 'settings') this._view = 'week';
     if (!this._modal) this.render();
@@ -89,6 +94,43 @@ class EssensplanerCard extends HTMLElement {
     const attributes = this.getState()?.attributes || {};
     return attributes.entries ? attributes.entries[date] || null : (attributes.days || []).find((day) => day.date === date)?.entry || null;
   }
+  nonEaters(date) {
+    const absent = {...(this.getState()?.attributes.attendance?.[date] || {})};
+    const override = this._attendanceOverrides?.get(date);
+    if (override?.userId === this._hass?.user?.id) {
+      if (override.attending) delete absent[override.userId];
+      else absent[override.userId] = override.name;
+    }
+    return absent;
+  }
+  attendanceLabel(date) {
+    const order = ['Manuel','Vera','Maximilian','Paul'];
+    const names = Object.values(this.nonEaters(date)).sort((a, b) => {
+      const ai = order.indexOf(a), bi = order.indexOf(b);
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi) || a.localeCompare(b, 'de');
+    });
+    if (!names.length) return 'Alle essen mit';
+    if (names.length === 1) return `${names[0]} isst nicht mit`;
+    return `${names.slice(0, -1).join(', ')} und ${names.at(-1)} essen nicht mit`;
+  }
+  attendanceButton(date) {
+    if (!this.can('view') || !this._hass?.user?.id || this.isPastDate(date)) return '';
+    const absent = Object.hasOwn(this.nonEaters(date), this._hass.user.id);
+    return iconButton({icon:absent?'meal':'meal-off',label:absent?'Ich esse wieder mit':'Ich esse nicht mit',action:'set-attendance',data:{date},pressed:absent,disabled:this._attendancePending?.has(date)});
+  }
+  async setAttendance(date) {
+    if (!this.can('view') || !this._hass?.user?.id || this.isPastDate(date) || this._attendancePending?.has(date)) return;
+    const user = this._hass.user, attending = Object.hasOwn(this.nonEaters(date), user.id);
+    this._attendancePending.add(date); this.render();
+    try {
+      await this.call('set_attendance', {date,attending});
+      if (this._hass?.user?.id === user.id) this._attendanceOverrides.set(date, {userId:user.id,name:user.name || 'Unbenannter Benutzer',attending});
+    } catch (error) {
+      this.notify(error.message || 'Essensbeteiligung konnte nicht gespeichert werden.', true);
+    } finally {
+      this._attendancePending.delete(date); this.render();
+    }
+  }
   upcomingDays() {
     if (!this.getState()) return [];
     const today = this.dateKey(new Date());
@@ -106,21 +148,24 @@ class EssensplanerCard extends HTMLElement {
       .sort(([a], [b]) => b.localeCompare(a)).map(([date, entry]) => ({date, entry}));
   }
   entryActions(day) {
-    return (this.can('edit_others')?iconButton({icon:'edit',label:'Eintrag bearbeiten',action:'open-day',data:{date:day.date}}):'')
+    return this.attendanceButton(day.date)
+      + (!day.entry && this.can('plan') ? iconButton({icon:'add',label:'Essen einplanen',action:'open-day',data:{date:day.date}}) : '')
+      + (day.entry && this.can('edit_others')?iconButton({icon:'edit',label:'Eintrag bearbeiten',action:'open-day',data:{date:day.date}}):'')
       + (this.canSaveFreeMeal(day.entry) ? iconButton({icon:'save',label:'Als Gericht speichern',action:'save-free-meal',data:{date:day.date}}) : '')
       + (this.canDeleteEntry(day.entry) ? iconButton({icon:'trash',label:'Eintrag löschen',action:'confirm-delete-day',data:{date:day.date},danger:true}) : '');
   }
   renderCalendar(days, id, {readOnly = false} = {}) {
     if (!days.length) return '';
-    const entries = days.filter(day => day.entry).map(day => ({date:day.date,title:day.entry.title,
-      description:`Eingetragen von ${day.entry.planned_by}${day.entry.planned_at?' · '+this.time(day.entry.planned_at):''}`,
-      link:day.entry.link,actions:this.entryActions(day)}));
+    const entries = days.map(day => ({date:day.date,title:day.entry?.title,
+      description:this.attendanceLabel(day.date),
+      detail:day.entry?`Eingetragen von ${day.entry.planned_by}${day.entry.planned_at?' · '+this.time(day.entry.planned_at):''}`:'',
+      link:day.entry?.link,actions:readOnly?'':this.entryActions(day)}));
     // Compose the unchanged UI Kit calendar rows for arbitrary date ranges.
     const template = document.createElement('template'), rows = new Map();
     let calendar;
     for (const day of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
       if (rows.has(day.date)) continue;
-      template.innerHTML = weekCalendar({id,start:day.date,entries,today:this.dateKey(new Date()),emptyLabel:'Essen einplanen'});
+      template.innerHTML = weekCalendar({id,start:day.date,entries,readOnly,today:this.dateKey(new Date()),emptyLabel:'Essen einplanen'});
       calendar ||= template.content.firstElementChild.cloneNode(false);
       for (const element of template.content.firstElementChild.children) {
         if (readOnly) {
@@ -317,6 +362,7 @@ class EssensplanerCard extends HTMLElement {
     if (this._modal.kind === 'free') this.shadowRoot.querySelector('[data-field="text"]')?.focus();
   }
   async action(action, data) {
+    if (action === 'set-attendance') { await this.setAttendance(data.date); return; }
     if(['new-meal','edit-meal','confirm-delete-meal','save-to-catalog'].includes(action)&&!this.isManager())return;
     if (action === 'view') { if (data.view === 'settings' && !this.isManager()) return; this._view = data.view; this._modal = null; this._notice = ''; this.render(); return; }
     if (action === 'today') {

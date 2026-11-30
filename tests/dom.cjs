@@ -13,8 +13,8 @@ w.HTMLDialogElement.prototype.close=function(){if(!this.open)return;this.open=fa
 w.HTMLElement.prototype.scrollIntoView=function(){};
 w.eval(readFileSync(root+'/essensplaner-card.js','utf8').replace(/^import .*;\n/,`const {${exportNames}}=window.TestKit;\n`));
 const people=['Vera','Manuel','Maximilian','Paul'],cards=[],calls=[];
-let entries={},meals=Array.from({length:8},(_,i)=>({id:'m'+i,name:`Reis & Gemüse ${i}`,meat:false,eaters:[...people]})),reject=false,rejectPlan=false;
-function publish(){for(const {card,name}of cards){const state={entity_id:'sensor.familienessen',attributes:{integration_version:'1.6.1',week_start:card.dateKey(new Date()),days:[],entries:JSON.parse(JSON.stringify(entries)),meals:JSON.parse(JSON.stringify(meals))}};card.hass={user:{id:name,name,is_admin:false},states:{[state.entity_id]:state},callWS:async msg=>({permissions:{view:true,plan:true,edit_others:['Manuel','Vera'].includes(name),delete_others:['Manuel','Vera'].includes(name),manage_catalog:['Manuel','Vera'].includes(name)}}),callService:async(domain,service,data)=>{if(reject||(service==='plan_day'&&rejectPlan)){reject=false;rejectPlan=false;throw Error('Speichern abgelehnt')};calls.push({domain,service,data});if(service==='plan_day'){if(data.clear)delete entries[data.date];else entries[data.date]={title:meals.find(m=>m.id===data.meal_id)?.name||data.text,meal_id:data.meal_id,planned_by:name,planned_by_user_id:name};}if(service==='save_meal'){const m={id:data.id||'new',name:data.name,meat:data.meat,eaters:data.eaters};const index=meals.findIndex(item=>item.id===m.id);if(index<0)meals.push(m);else meals[index]=m;}publish();}};}}
+let entries={},attendance={},meals=Array.from({length:8},(_,i)=>({id:'m'+i,name:`Reis & Gemüse ${i}`,meat:false,eaters:[...people]})),reject=false,rejectPlan=false;
+function publish(){for(const {card,name}of cards){const state={entity_id:'sensor.familienessen',attributes:{integration_version:'1.7.0',week_start:card.dateKey(new Date()),days:[],attendance:JSON.parse(JSON.stringify(attendance)),entries:JSON.parse(JSON.stringify(entries)),meals:JSON.parse(JSON.stringify(meals))}};card.hass={user:{id:name,name,is_admin:false},states:{[state.entity_id]:state},callWS:async msg=>({permissions:{view:true,plan:true,edit_others:['Manuel','Vera'].includes(name),delete_others:['Manuel','Vera'].includes(name),manage_catalog:['Manuel','Vera'].includes(name)}}),callService:async(domain,service,data)=>{if(reject||(service==='plan_day'&&rejectPlan)){reject=false;rejectPlan=false;throw Error('Speichern abgelehnt')};calls.push({domain,service,data});if(service==='plan_day'){if(data.clear)delete entries[data.date];else entries[data.date]={title:meals.find(m=>m.id===data.meal_id)?.name||data.text,meal_id:data.meal_id,planned_by:name,planned_by_user_id:name};}if(service==='set_attendance'){const day={...(attendance[data.date]||{})};if(data.attending)delete day[name];else day[name]=name;if(Object.keys(day).length)attendance[data.date]=day;else delete attendance[data.date];}if(service==='save_meal'){const m={id:data.id||'new',name:data.name,meat:data.meat,eaters:data.eaters};const index=meals.findIndex(item=>item.id===m.id);if(index<0)meals.push(m);else meals[index]=m;}publish();}};}}
 function create(name){const card=w.document.createElement('essensplaner-card');card.setConfig({});w.document.body.append(card);cards.push({card,name});publish();return card}
 const q=(c,s)=>c.shadowRoot.querySelector(s),click=(c,s)=>{const el=q(c,s);assert(el,s);el.click()},input=(c,s,value)=>{const el=q(c,s);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}))};
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -111,6 +111,28 @@ const tick=()=>new Promise(r=>setImmediate(r));
  assert.equal(q(manuel,'#history-'+oldDate.slice(0,7)+'-content').hidden,false);
  await paul.action('view',{view:'settings'});assert.equal(q(paul,'[data-settings="history"]'),null);
  console.log('PASS past calendar entries only in settings, descending collapsible months, read-only entries, preserved links and permissions');
+
+ await manuel.action('view',{view:'week'});await paul.action('view',{view:'week'});
+ const attendedDate=base,originalPlanned=JSON.stringify(entries[base]);
+ assert.equal(manuel.attendanceLabel(base),'Alle essen mit');assert.equal(manuel.shadowRoot.querySelectorAll('[data-action="set-attendance"]').length,10);
+ const beforeAttendance=calls.length;click(paul,`[data-action="set-attendance"][data-date="${base}"]`);await tick();
+ assert.equal(paul._modal,null);assert.equal(calls.length,beforeAttendance+1);assert.deepEqual({...calls.at(-1).data},{date:base,attending:false,entity_id:'sensor.familienessen'});
+ assert.equal(manuel.attendanceLabel(base),'Paul isst nicht mit');assert.equal(q(paul,`[data-action="set-attendance"][data-date="${base}"]`).getAttribute('aria-pressed'),'true');
+ await manuel.action('set-attendance',{date:base});await tick();assert.equal(paul.attendanceLabel(base),'Manuel und Paul essen nicht mit');
+ const vera=create('Vera'),max=create('Maximilian');await tick();
+ await paul.action('set-attendance',{date:base});await vera.action('set-attendance',{date:base});await max.action('set-attendance',{date:base});await tick();
+ assert.equal(manuel.attendanceLabel(base),'Manuel, Vera und Maximilian essen nicht mit');assert.equal(JSON.stringify(entries[base]),originalPlanned);
+ await manuel.action('set-attendance',{date:base});await vera.action('set-attendance',{date:base});await max.action('set-attendance',{date:base});await tick();assert.equal(manuel.attendanceLabel(base),'Alle essen mit');
+ reject=true;await paul.action('set-attendance',{date:base});await tick();assert.equal(paul.attendanceLabel(base),'Alle essen mit');assert.equal(paul._attendancePending.size,0);
+ const emptyDay=manuel.upcomingDays().at(-1).date;paul._familyAccess={view:true,plan:false};paul.render();
+ assert.equal(q(paul,`[data-action="open-day"][data-date="${emptyDay}"]`),null);assert(q(paul,`[data-action="set-attendance"][data-date="${emptyDay}"]`));
+ await paul.action('set-attendance',{date:emptyDay});await tick();assert.equal(manuel.attendanceLabel(emptyDay),'Paul isst nicht mit');assert.equal(entries[emptyDay],undefined);
+ manuel.remove();w.document.body.append(manuel);assert.equal(manuel.attendanceLabel(emptyDay),'Paul isst nicht mit');
+ const beforePast=calls.length;await paul.action('set-attendance',{date:oldDate});assert.equal(calls.length,beforePast);
+ paul._familyAccess={view:false};await paul.action('set-attendance',{date:base});assert.equal(calls.length,beforePast);
+ attendance[base]={evil:'<img src=x onerror=alert(1)>'};publish();assert.equal(q(manuel,'img'),null);assert(manuel.shadowRoot.textContent.includes('<img src=x onerror=alert(1)> isst nicht mit'));
+ delete attendance[base];publish();
+ console.log('PASS own attendance for all viewers, initial defaults, grammar, live sync, empty days, errors, escaping and read-only history');
  const RealDate=w.Date;let now=new RealDate('2026-12-31T23:59:59');
  w.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[now.getTime()]));}static now(){return now.getTime();}};
  await manuel.action('view',{view:'week'});

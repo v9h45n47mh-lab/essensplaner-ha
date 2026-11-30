@@ -1,5 +1,9 @@
-# Essensplaner 1.6.1
+An jedem heutigen und zukünftigen Tag kann jeder angemeldete Anwender mit Zugriff auf den Essensplan über das Bestecksymbol die eigene Teilnahme abmelden und mit einem zweiten Klick wieder zusagen. Dafür sind keine Planungs- oder Katalogrechte erforderlich.
 
-Auch in Gerichte speichern und die zugehörigen Katalogfelder werden beim freien Einplanen nur mit dem Recht Gerichte und Gerichtskatalog verwalten angezeigt. Freie Mahlzeiten können mit Planungsrecht weiterhin eingeplant werden, ohne den Gerichtskatalog zu ändern. Nach einem Rechteentzug werden auch vorbereitete Katalogspeicherungen nicht mehr ausgeführt. Die Backend-Prüfung bleibt maßgeblich.
+Initial essen alle mit. Unter dem Essen stehen „Alle essen mit“ oder die abgemeldeten Personen, beispielsweise „Manuel isst nicht mit“, „Manuel und Paul essen nicht mit“ oder „Manuel, Vera und Maximilian essen nicht mit“. Änderungen erscheinen direkt bei den anderen Anwendern.
 
-Nach dem Update HA neu starten und Browser/App vollständig neu laden.
+Abmeldungen werden je Konto und Datum gespeichert, auch an noch ungeplanten Tagen. Ein Gerichtwechsel oder das Löschen eines Gerichts setzt die Teilnahme nicht zurück. Jeder ändert ausschließlich die eigene Teilnahme; die Historie bleibt schreibgeschützt.
+
+Die neuen Bestecksymbole stammen aus dem gemeinsamen HA UI Kit 1.18.0. Die unveränderte lokale Version mit gemeinsamen Komponenten, Farben und Abständen ist im Update enthalten.
+
+Nach Installation Home Assistant neu starten und App/Dashboard neu laden.

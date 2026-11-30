@@ -29,6 +29,7 @@ MEAL_SCHEMA = vol.Schema({**TARGET_FIELDS, vol.Optional("id"): str, vol.Required
 DELETE_MEAL_SCHEMA = vol.Schema({**TARGET_FIELDS, vol.Required("id"): str})
 PLAN_SCHEMA = vol.Schema({**TARGET_FIELDS, vol.Required("date"): cv.date, vol.Optional("meal_id"): str, vol.Optional("text"): vol.All(str, vol.Length(min=1,max=240)), vol.Optional("link"): vol.All(str, vol.Length(max=2048)), vol.Optional("clear", default=False): bool})
 WEEK_SCHEMA = vol.Schema({**TARGET_FIELDS, vol.Optional("date"): cv.date})
+ATTENDANCE_SCHEMA = vol.Schema({**TARGET_FIELDS, vol.Required("date"): cv.date, vol.Required("attending"): bool})
 
 
 async def async_validate_target(hass: HomeAssistant, entry: ConfigEntry, call: ServiceCall) -> None:
@@ -138,6 +139,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await async_validate_target(hass, entry, call)
         async with plan_lock:
             await apply_plan_day(call)
+    async def set_attendance(call: ServiceCall):
+        await async_validate_target(hass, entry, call)
+        user = await hass.auth.async_get_user(call.context.user_id) if call.context.user_id else None
+        if not user:
+            raise HomeAssistantError("Die Essensbeteiligung kann nur für das eigene angemeldete Konto geändert werden.")
+        async with plan_lock:
+            if not await can_manage(call, 'view'):
+                raise HomeAssistantError("Der Essensplan ist für deine Rolle nicht freigegeben.")
+            if call.data['date'] < dt_util.now().date():
+                raise HomeAssistantError("Vergangene Kalendereinträge sind schreibgeschützt.")
+            target = call.data['date'].isoformat()
+            current = data.get('attendance', {}).get(target, {})
+            updated = dict(current)
+            if call.data['attending']:
+                updated.pop(user.id, None)
+            else:
+                updated[user.id] = (user.name or 'Unbenannter Benutzer').strip() or 'Unbenannter Benutzer'
+            if updated == current:
+                return
+            had_attendance = 'attendance' in data
+            attendance = data.setdefault('attendance', {})
+            if updated:
+                attendance[target] = updated
+            else:
+                attendance.pop(target, None)
+            try:
+                await update()
+            except Exception:
+                if current:
+                    attendance[target] = current
+                else:
+                    attendance.pop(target, None)
+                if not had_attendance and not attendance:
+                    data.pop('attendance', None)
+                raise
     async def apply_plan_day(call: ServiceCall):
         if call.data["date"] < dt_util.now().date():
             raise HomeAssistantError("Vergangene Kalendereinträge sind schreibgeschützt.")
@@ -173,6 +209,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_register(DOMAIN,"save_meal",save_meal, schema=MEAL_SCHEMA)
     hass.services.async_register(DOMAIN,"delete_meal",delete_meal, schema=DELETE_MEAL_SCHEMA)
     hass.services.async_register(DOMAIN,"plan_day",plan_day, schema=PLAN_SCHEMA)
+    hass.services.async_register(DOMAIN,"set_attendance",set_attendance, schema=ATTENDANCE_SCHEMA)
     frontend_dir = Path(__file__).parent / "www"
     paths = [
         StaticPathConfig("/essensplaner", str(frontend_dir), cache_headers=True),

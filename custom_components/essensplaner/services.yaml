@@ -12,6 +12,24 @@ import_catalog:
       required: true
       selector:
         object:
+set_attendance:
+  target:
+    entity:
+      - integration: essensplaner
+        domain: sensor
+  name: Eigene Essensbeteiligung setzen
+  description: Meldet das angemeldete Konto für einen Tag ab oder wieder an. Ohne Abmeldung essen alle mit.
+  fields:
+    date:
+      name: Datum
+      required: true
+      selector:
+        date: {}
+    attending:
+      name: Ich esse mit
+      required: true
+      selector:
+        boolean: {}
 plan_day:
   target:
     entity:
